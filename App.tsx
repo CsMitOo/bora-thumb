@@ -2,8 +2,8 @@ import React, { useState, useCallback, useRef, useEffect, forwardRef } from 'rea
 import { toPng } from 'html-to-image';
 import { AspectRatio } from './types';
 import { generateThumbnail, compositeImageWithLogo, testApiKey, addTextToImage } from './services/geminiService';
-import ApiKeyRequiredOverlay from './components/ApiKeyRequiredOverlay';
-import { IconCamera, IconX, IconDownloadOriginal, IconNew, IconRedo, IconSettings } from './components/Icons';
+import ApiKeyRequiredOverlay from './src/components/ApiKeyRequiredOverlay';
+import { IconCamera, IconX, IconDownloadOriginal, IconNew, IconRedo, IconSettings } from './src/components/Icons';
 
 // --- START: NEW IMAGE EDITOR FOR 'UPLOAD' MODE ---
 
