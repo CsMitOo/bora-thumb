@@ -2,6 +2,8 @@ import React, { useState, useCallback, useRef, useEffect, forwardRef } from 'rea
 import { toPng } from 'html-to-image';
 import { AspectRatio } from './types';
 import { generateThumbnail, compositeImageWithLogo, testApiKey, addTextToImage } from './services/geminiService';
+import ApiKeyRequiredOverlay from './components/ApiKeyRequiredOverlay';
+import { IconCamera, IconX, IconDownloadOriginal, IconNew, IconRedo, IconSettings } from './components/Icons';
 
 // --- START: NEW IMAGE EDITOR FOR 'UPLOAD' MODE ---
 
@@ -459,64 +461,27 @@ const textStyles = {
 type TextStyleKey = keyof typeof textStyles | 'Personalizado';
 type GenerationMode = 'ai' | 'upload';
 
-// Helper components
-const IconCamera = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-    </svg>
-);
-
-const IconX = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-    </svg>
-);
-
-const IconDownloadOriginal = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-    </svg>
-);
-
-const IconNew = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h5m-5-5a9 9 0 0115.55 5.55M4 19v-5h5m-5 5a9 9 0 015.55-15.55" />
-    </svg>
-);
-
-const IconRedo = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h5m-5-5a9 9 0 0115.55 5.55M4 19v-5h5m-5 5a9 9 0 015.55-15.55" />
-    </svg>
-);
-
-const IconSettings = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-        <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-    </svg>
-);
-
+type ApiKeyStatus = 'idle' | 'testing' | 'success' | 'error';
 
 const Spinner: React.FC = () => (
     <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white"></div>
 );
-
-type ApiKeyStatus = 'idle' | 'testing' | 'success' | 'error';
 
 const SettingsModal: React.FC<{
     isOpen: boolean;
     onClose: () => void;
     apiKey: string;
     setApiKey: (key: string) => void;
-}> = ({ isOpen, onClose, apiKey, setApiKey }) => {
+    onKeySaved: (key: string) => void;
+    initialStatus: ApiKeyStatus;
+}> = ({ isOpen, onClose, apiKey, setApiKey, onKeySaved, initialStatus }) => {
     const [tempApiKey, setTempApiKey] = useState(apiKey);
-    const [status, setStatus] = useState<ApiKeyStatus>('idle');
+    const [status, setStatus] = useState<ApiKeyStatus>(initialStatus);
 
     useEffect(() => {
         setTempApiKey(apiKey);
-    }, [apiKey]);
+        setStatus(initialStatus);
+    }, [apiKey, initialStatus]);
 
     if (!isOpen) return null;
 
@@ -529,6 +494,7 @@ const SettingsModal: React.FC<{
     const handleSave = () => {
         localStorage.setItem('userApiKey', tempApiKey);
         setApiKey(tempApiKey);
+        onKeySaved(tempApiKey);
         onClose();
     };
 
@@ -569,10 +535,10 @@ const SettingsModal: React.FC<{
                             )}
                         </div>
                         <div className="flex gap-2">
-                             <button onClick={handleTest} disabled={status === 'testing'} className="py-2 px-4 rounded-md text-sm font-semibold transition bg-gray-600 hover:bg-gray-500 disabled:opacity-50">
+                             <button onClick={handleTest} disabled={status === 'testing' || !tempApiKey} className="py-2 px-4 rounded-md text-sm font-semibold transition bg-gray-600 hover:bg-gray-500 disabled:opacity-50">
                                 {status === 'testing' ? 'Testando...' : 'Testar'}
                             </button>
-                            <button onClick={handleSave} className="py-2 px-4 rounded-md text-sm font-semibold transition bg-indigo-600 hover:bg-indigo-500 text-white">
+                            <button onClick={handleSave} disabled={!tempApiKey} className="py-2 px-4 rounded-md text-sm font-semibold transition bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-50">
                                 Salvar
                             </button>
                         </div>
@@ -635,6 +601,7 @@ const App: React.FC = () => {
     const [isPreviewOpen, setIsPreviewOpen] = useState<boolean>(false);
     const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
     const [apiKey, setApiKey] = useState<string>('');
+    const [apiKeyStatus, setApiKeyStatus] = useState<ApiKeyStatus>('idle');
     
     const quickStyles = ['Fotorrealista 8k', 'Hiperrealista 8k', 'Cyber Punk', 'Pixar 3D', 'Cinematográfico 8k'];
     const [selectedQuickStyle, setSelectedQuickStyle] = useState<string>(quickStyles[0]);
@@ -642,10 +609,25 @@ const App: React.FC = () => {
     const logoInputRef = useRef<HTMLInputElement>(null);
     const imageUploadRef = useRef<HTMLInputElement>(null);
 
+    const checkApiKey = useCallback(async (key: string) => {
+        if (!key) {
+            setApiKeyStatus('error');
+            return;
+        }
+        setApiKeyStatus('testing');
+        const isValid = await testApiKey(key);
+        setApiKeyStatus(isValid ? 'success' : 'error');
+    }, []);
+
     useEffect(() => {
         const savedApiKey = localStorage.getItem('userApiKey') || '';
         setApiKey(savedApiKey);
-    }, []);
+        checkApiKey(savedApiKey);
+    }, [checkApiKey]);
+    
+    const handleKeySaved = (newKey: string) => {
+        checkApiKey(newKey);
+    };
 
     const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -666,8 +648,8 @@ const App: React.FC = () => {
     };
 
     const handleGenerate = useCallback(async () => {
-        if (!apiKey) {
-            setError("Por favor, configure sua chave de API paga nas configurações (ícone de engrenagem no canto superior direito).");
+        if (apiKeyStatus !== 'success') {
+            setError("Por favor, configure e valide sua chave de API paga nas configurações.");
             return;
         }
         if (!headline) {
@@ -678,10 +660,7 @@ const App: React.FC = () => {
             setError("O resumo do vídeo é obrigatório para gerar uma imagem com IA.");
             return;
         }
-        if (generationMode === 'upload' && !uploadedImage) {
-            setError("Por favor, envie uma imagem para adicionar texto.");
-            return;
-        }
+        // Note: In AI mode, we don't need uploadedImage check here, as it's handled by the mode switch.
 
         setIsLoading(true);
         setError(null);
@@ -709,11 +688,11 @@ const App: React.FC = () => {
         } finally {
             setIsLoading(false);
         }
-    }, [prompt, headline, subheadline, textStylePrompt, aspectRatio, logo, selectedQuickStyle, apiKey]);
+    }, [prompt, headline, subheadline, textStylePrompt, aspectRatio, logo, selectedQuickStyle, apiKey, apiKeyStatus, generationMode]);
     
     const handleRegenerateImage = useCallback(async () => {
-        if (!apiKey) {
-            setError("Por favor, configure sua chave de API paga nas configurações.");
+        if (apiKeyStatus !== 'success') {
+            setError("Por favor, configure e valide sua chave de API paga nas configurações.");
             return;
         }
         if (!imageEditPrompt) {
@@ -745,7 +724,7 @@ const App: React.FC = () => {
         } finally {
             setIsLoading(false);
         }
-    }, [imageEditPrompt, headline, subheadline, textStylePrompt, aspectRatio, logo, apiKey]);
+    }, [imageEditPrompt, headline, subheadline, textStylePrompt, aspectRatio, logo, apiKey, apiKeyStatus]);
 
     const handleDownload = useCallback(() => {
         if (!finalImage) return;
@@ -767,10 +746,20 @@ const App: React.FC = () => {
         setIsLoading(false); setError(null); setIsPreviewOpen(false); setImageEditPrompt('');
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
+    
+    const isAppLocked = apiKeyStatus !== 'success';
 
     return (
-        <div className="min-h-screen bg-gray-900 text-gray-100 font-sans">
-            <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} apiKey={apiKey} setApiKey={setApiKey} />
+        <div className="min-h-screen bg-gray-900 text-gray-100 font-sans relative">
+            <SettingsModal 
+                isOpen={isSettingsOpen} 
+                onClose={() => setIsSettingsOpen(false)} 
+                apiKey={apiKey} 
+                setApiKey={setApiKey} 
+                onKeySaved={handleKeySaved}
+                initialStatus={apiKeyStatus}
+            />
+            
             <header className="bg-gray-800 p-6 shadow-lg relative">
                  <div className="text-center">
                     <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white inline-flex items-center gap-3">
@@ -787,18 +776,22 @@ const App: React.FC = () => {
             <div className="p-4 md:px-8">
                  <div className="max-w-md mx-auto">
                     <div className="flex bg-gray-700 rounded-lg p-1">
-                        <button onClick={() => setGenerationMode('ai')} className={`flex-1 py-2 px-4 rounded-md text-sm font-semibold transition ${generationMode === 'ai' ? 'bg-indigo-600 text-white' : 'text-gray-300 hover:bg-gray-600'}`}>
+                        <button onClick={() => setGenerationMode('ai')} className={`flex-1 py-2 px-4 rounded-md text-sm font-semibold transition ${generationMode === 'ai' ? 'bg-indigo-600 text-white' : 'text-gray-300 hover:bg-gray-600'}`} disabled={isAppLocked}>
                             Gerar com IA
                         </button>
-                        <button onClick={() => setGenerationMode('upload')} className={`flex-1 py-2 px-4 rounded-md text-sm font-semibold transition ${generationMode === 'upload' ? 'bg-indigo-600 text-white' : 'text-gray-300 hover:bg-gray-600'}`}>
+                        <button onClick={() => setGenerationMode('upload')} className={`flex-1 py-2 px-4 rounded-md text-sm font-semibold transition ${generationMode === 'upload' ? 'bg-indigo-600 text-white' : 'text-gray-300 hover:bg-gray-600'}`} disabled={isAppLocked}>
                             Usar Imagem Pronta
                         </button>
                     </div>
                  </div>
             </div>
+            
+            {isAppLocked && (
+                <ApiKeyRequiredOverlay onOpenSettings={() => setIsSettingsOpen(true)} status={apiKeyStatus} />
+            )}
 
             {generationMode === 'ai' ? (
-                <main className="max-w-screen-2xl mx-auto flex flex-col lg:flex-row p-4 md:p-8 md:pt-4 gap-8">
+                <main className={`max-w-screen-2xl mx-auto flex flex-col lg:flex-row p-4 md:p-8 md:pt-4 gap-8 ${isAppLocked ? 'opacity-50 pointer-events-none' : ''}`}>
                     {/* AI Control Panel */}
                     <div className="lg:w-1/2 bg-gray-800 p-6 rounded-lg shadow-2xl flex flex-col gap-6">
                         <div>
@@ -904,7 +897,9 @@ const App: React.FC = () => {
                     </div>
                 </main>
             ) : (
-                <ImageEditor />
+                <div className={`relative ${isAppLocked ? 'opacity-50 pointer-events-none' : ''}`}>
+                    <ImageEditor />
+                </div>
             )}
 
             {isPreviewOpen && finalImage && (
