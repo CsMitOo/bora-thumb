@@ -1,5 +1,5 @@
 import React from 'react';
-import { IconSettings } from './Icons'; // Corrected path
+import { IconSettings } from './Icons';
 
 interface ApiKeyRequiredOverlayProps {
     onOpenSettings: () => void;
@@ -19,7 +19,7 @@ const ApiKeyRequiredOverlay: React.FC<ApiKeyRequiredOverlayProps> = ({ onOpenSet
                 </div>
                 <h2 className="text-2xl font-bold text-white mb-3">Acesso Bloqueado</h2>
                 <p className="text-gray-400 mb-6">
-                    Para usar o gerador de thumbnails, você deve fornecer uma chave de API válida do **Google Gemini** (ou Google AI Studio) para geração de imagens.
+                    Para usar o gerador de thumbnails, você deve fornecer uma chave de API válida (ex: Google Gemini ou OpenAI) para geração de imagens.
                 </p>
                 {isError && (
                     <p className="text-sm text-red-400 font-semibold mb-4">

@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useRef, useEffect, forwardRef } from 'react';
 import { toPng } from 'html-to-image';
 import { AspectRatio } from './types';
-import { generateThumbnail, compositeImageWithLogo, testApiKey, addTextToImage } from './services/geminiService';
+import { generateThumbnail, compositeImageWithLogo, testApiKey, addTextToImage, ApiProvider } from './services/aiService';
 import ApiKeyRequiredOverlay from './src/components/ApiKeyRequiredOverlay';
 import { IconCamera, IconX, IconDownloadOriginal, IconNew, IconRedo, IconSettings } from './src/components/Icons';
 
@@ -472,38 +472,45 @@ const SettingsModal: React.FC<{
     onClose: () => void;
     apiKey: string;
     setApiKey: (key: string) => void;
-    onKeySaved: (key: string) => void;
+    onKeySaved: (key: string, provider: ApiProvider) => void;
     initialStatus: ApiKeyStatus;
-}> = ({ isOpen, onClose, apiKey, setApiKey, onKeySaved, initialStatus }) => {
+    initialProvider: ApiProvider;
+}> = ({ isOpen, onClose, apiKey, setApiKey, onKeySaved, initialStatus, initialProvider }) => {
     const [tempApiKey, setTempApiKey] = useState(apiKey);
     const [status, setStatus] = useState<ApiKeyStatus>(initialStatus);
+    const [provider, setProvider] = useState<ApiProvider>(initialProvider);
 
     useEffect(() => {
         setTempApiKey(apiKey);
         setStatus(initialStatus);
-    }, [apiKey, initialStatus]);
+        setProvider(initialProvider);
+    }, [apiKey, initialStatus, initialProvider]);
 
     if (!isOpen) return null;
 
     const handleTest = async () => {
         setStatus('testing');
-        const isValid = await testApiKey(tempApiKey);
+        const { isValid, provider: detectedProvider } = await testApiKey(tempApiKey);
         setStatus(isValid ? 'success' : 'error');
+        setProvider(detectedProvider);
     };
 
     const handleSave = () => {
         localStorage.setItem('userApiKey', tempApiKey);
+        localStorage.setItem('userApiProvider', provider || '');
         setApiKey(tempApiKey);
-        onKeySaved(tempApiKey);
+        onKeySaved(tempApiKey, provider);
         onClose();
     };
 
     const statusMessages: Record<ApiKeyStatus, { text: string; color: string }> = {
         idle: { text: '', color: '' },
         testing: { text: 'Testando...', color: 'text-yellow-400' },
-        success: { text: 'Chave de API válida!', color: 'text-green-400' },
-        error: { text: 'Chave de API inválida ou falha na rede.', color: 'text-red-400' },
+        success: { text: `Chave válida! Provedor: ${provider === 'gemini' ? 'Google Gemini' : provider === 'openai' ? 'OpenAI' : 'Desconhecido'}`, color: 'text-green-400' },
+        error: { text: 'Chave de API inválida ou falha na rede. Tente Gemini ou OpenAI.', color: 'text-red-400' },
     };
+    
+    const isKeyValid = status === 'success';
 
     return (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fade-in-scale" onClick={onClose}>
@@ -512,19 +519,20 @@ const SettingsModal: React.FC<{
                     <IconX />
                 </button>
                 <h2 className="text-2xl font-bold mb-4 text-white">Configurações de API</h2>
-                <p className="text-gray-400 mb-4 text-sm">Insira sua chave de API paga do **Google Gemini** (ou Google AI Studio). Sua chave é salva apenas no seu navegador.</p>
+                <p className="text-gray-400 mb-4 text-sm">Insira sua chave de API paga (Google Gemini ou OpenAI) para habilitar a geração de imagens.</p>
                 <div className="space-y-4">
                     <div>
-                        <label htmlFor="apiKey" className="block text-sm font-medium text-gray-300 mb-2">Chave de API Paga (Gemini)</label>
+                        <label htmlFor="apiKey" className="block text-sm font-medium text-gray-300 mb-2">Chave de API Paga</label>
                         <input
                             type="password"
                             id="apiKey"
                             className="w-full bg-gray-700 border border-gray-600 rounded-md p-2 text-white focus:ring-2 focus:ring-indigo-500"
-                            placeholder="Cole sua chave de API Gemini aqui"
+                            placeholder="Cole sua chave de API aqui (Gemini ou OpenAI)"
                             value={tempApiKey}
                             onChange={(e) => {
                                 setTempApiKey(e.target.value);
                                 setStatus('idle');
+                                setProvider(null);
                             }}
                         />
                     </div>
@@ -538,7 +546,7 @@ const SettingsModal: React.FC<{
                              <button onClick={handleTest} disabled={status === 'testing' || !tempApiKey} className="py-2 px-4 rounded-md text-sm font-semibold transition bg-gray-600 hover:bg-gray-500 disabled:opacity-50">
                                 {status === 'testing' ? 'Testando...' : 'Testar'}
                             </button>
-                            <button onClick={handleSave} disabled={!tempApiKey} className="py-2 px-4 rounded-md text-sm font-semibold transition bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-50">
+                            <button onClick={handleSave} disabled={!tempApiKey || !isKeyValid} className="py-2 px-4 rounded-md text-sm font-semibold transition bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-50">
                                 Salvar
                             </button>
                         </div>
@@ -601,6 +609,7 @@ const App: React.FC = () => {
     const [isPreviewOpen, setIsPreviewOpen] = useState<boolean>(false);
     const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
     const [apiKey, setApiKey] = useState<string>('');
+    const [apiProvider, setApiProvider] = useState<ApiProvider>(null);
     const [apiKeyStatus, setApiKeyStatus] = useState<ApiKeyStatus>('idle');
     
     const quickStyles = ['Fotorrealista 8k', 'Hiperrealista 8k', 'Cyber Punk', 'Pixar 3D', 'Cinematográfico 8k'];
@@ -612,20 +621,31 @@ const App: React.FC = () => {
     const checkApiKey = useCallback(async (key: string) => {
         if (!key) {
             setApiKeyStatus('error');
+            setApiProvider(null);
             return;
         }
         setApiKeyStatus('testing');
-        const isValid = await testApiKey(key);
+        const { isValid, provider } = await testApiKey(key);
         setApiKeyStatus(isValid ? 'success' : 'error');
+        setApiProvider(provider);
     }, []);
 
     useEffect(() => {
         const savedApiKey = localStorage.getItem('userApiKey') || '';
+        const savedProvider = localStorage.getItem('userApiProvider') as ApiProvider || null;
         setApiKey(savedApiKey);
-        checkApiKey(savedApiKey);
+        setApiProvider(savedProvider);
+        
+        // Only run the full test if a key is present, otherwise assume error/idle
+        if (savedApiKey) {
+            checkApiKey(savedApiKey);
+        } else {
+            setApiKeyStatus('error');
+        }
     }, [checkApiKey]);
     
-    const handleKeySaved = (newKey: string) => {
+    const handleKeySaved = (newKey: string, newProvider: ApiProvider) => {
+        setApiProvider(newProvider);
         checkApiKey(newKey);
     };
 
@@ -648,7 +668,7 @@ const App: React.FC = () => {
     };
 
     const handleGenerate = useCallback(async () => {
-        if (apiKeyStatus !== 'success') {
+        if (apiKeyStatus !== 'success' || !apiProvider) {
             setError("Por favor, configure e valide sua chave de API paga nas configurações.");
             return;
         }
@@ -660,7 +680,6 @@ const App: React.FC = () => {
             setError("O resumo do vídeo é obrigatório para gerar uma imagem com IA.");
             return;
         }
-        // Note: In AI mode, we don't need uploadedImage check here, as it's handled by the mode switch.
 
         setIsLoading(true);
         setError(null);
@@ -668,10 +687,10 @@ const App: React.FC = () => {
         setFinalImage(null);
 
         try {
-            let baseImage: string;
-            // This logic is now only for AI mode
             const fullPrompt = `${prompt}, ${selectedQuickStyle}`;
-            baseImage = await generateThumbnail(fullPrompt, headline, subheadline, textStylePrompt, aspectRatio, apiKey);
+            
+            // Pass the detected provider to the service function
+            const baseImage = await generateThumbnail(fullPrompt, headline, subheadline, textStylePrompt, aspectRatio, apiKey, apiProvider);
             setImageEditPrompt(fullPrompt);
 
             setGeneratedImage(baseImage);
@@ -688,10 +707,10 @@ const App: React.FC = () => {
         } finally {
             setIsLoading(false);
         }
-    }, [prompt, headline, subheadline, textStylePrompt, aspectRatio, logo, selectedQuickStyle, apiKey, apiKeyStatus, generationMode]);
+    }, [prompt, headline, subheadline, textStylePrompt, aspectRatio, logo, selectedQuickStyle, apiKey, apiKeyStatus, generationMode, apiProvider]);
     
     const handleRegenerateImage = useCallback(async () => {
-        if (apiKeyStatus !== 'success') {
+        if (apiKeyStatus !== 'success' || !apiProvider) {
             setError("Por favor, configure e valide sua chave de API paga nas configurações.");
             return;
         }
@@ -703,6 +722,12 @@ const App: React.FC = () => {
             setError("O texto do título é obrigatório para regenerar.");
             return;
         }
+        
+        // Check if the provider supports text composition on existing images (only Gemini does currently)
+        if (apiProvider === 'openai') {
+             setError("O provedor OpenAI não suporta a composição de texto em imagens existentes via API. Por favor, use o modo 'Gerar com IA' para gerar a imagem e o texto juntos.");
+             return;
+        }
 
         setIsLoading(true);
         setError(null);
@@ -710,7 +735,8 @@ const App: React.FC = () => {
         setFinalImage(null);
 
         try {
-            const baseImage = await generateThumbnail(imageEditPrompt, headline, subheadline, textStylePrompt, aspectRatio, apiKey);
+            // Note: We use addTextToImage here, which is only supported by Gemini
+            const baseImage = await addTextToImage(generatedImage!, headline, subheadline, textStylePrompt, apiKey, aspectRatio, apiProvider);
             setGeneratedImage(baseImage);
 
             if (logo) {
@@ -724,7 +750,7 @@ const App: React.FC = () => {
         } finally {
             setIsLoading(false);
         }
-    }, [imageEditPrompt, headline, subheadline, textStylePrompt, aspectRatio, logo, apiKey, apiKeyStatus]);
+    }, [imageEditPrompt, headline, subheadline, textStylePrompt, aspectRatio, logo, apiKey, apiKeyStatus, apiProvider, generatedImage]);
 
     const handleDownload = useCallback(() => {
         if (!finalImage) return;
@@ -758,6 +784,7 @@ const App: React.FC = () => {
                 setApiKey={setApiKey} 
                 onKeySaved={handleKeySaved}
                 initialStatus={apiKeyStatus}
+                initialProvider={apiProvider}
             />
             
             <header className="bg-gray-800 p-6 shadow-lg relative">
