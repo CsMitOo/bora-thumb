@@ -1,5 +1,4 @@
 import { GoogleGenAI, Modality } from "@google/genai";
-import { OpenAI } from "openai";
 import { AspectRatio } from '../types';
 
 // --- Configuration ---
@@ -28,14 +27,9 @@ const isGeminiKey = async (apiKey: string): Promise<boolean> => {
 };
 
 const isOpenAIKey = async (apiKey: string): Promise<boolean> => {
-    try {
-        const openai = new OpenAI({ apiKey, dangerouslyAllowBrowser: true });
-        // Use a simple model call to validate the key
-        await openai.models.list();
-        return true;
-    } catch (error) {
-        return false;
-    }
+    // O pacote 'openai' não está sendo resolvido no ambiente de build.
+    // Retornamos false para desabilitar temporariamente o provedor OpenAI.
+    return false;
 };
 
 export const testApiKey = async (apiKey: string): Promise<{ isValid: boolean, provider: ApiProvider }> => {
@@ -45,9 +39,10 @@ export const testApiKey = async (apiKey: string): Promise<{ isValid: boolean, pr
         return { isValid: true, provider: 'gemini' };
     }
     
-    if (await isOpenAIKey(apiKey)) {
-        return { isValid: true, provider: 'openai' };
-    }
+    // Tentativa de validação OpenAI desabilitada devido a erro de compilação persistente.
+    // if (await isOpenAIKey(apiKey)) {
+    //     return { isValid: true, provider: 'openai' };
+    // }
 
     return { isValid: false, provider: null };
 };
@@ -194,7 +189,8 @@ const addTextToImageGemini = async (
     }
 };
 
-// --- OpenAI Implementation (New Logic) ---
+
+// --- OpenAI Implementation (Disabled) ---
 
 const generateThumbnailOpenAI = async (
     prompt: string,
@@ -204,48 +200,9 @@ const generateThumbnailOpenAI = async (
     aspectRatio: AspectRatio,
     apiKey: string,
 ): Promise<string> => {
-    const openai = new OpenAI({ apiKey, dangerouslyAllowBrowser: true });
-    
-    // DALL-E 3 does not support text composition directly, so we must include the text in the prompt.
-    // DALL-E 3 aspect ratios: 1792x1024 (16:9), 1024x1792 (9:16), 1024x1024 (1:1)
-    const sizeMap = {
-        '16:9': '1792x1024',
-        '9:16': '1024x1792',
-        '1:1': '1024x1024',
-    };
-    
-    const fullPrompt = `
-    Crie uma thumbnail cinematográfica para YouTube.
-    Cena: ${prompt}.
-    Texto Principal (Headline): "${headline}".
-    Texto Secundário (Subheadline): "${subheadline}".
-    Estilo do Texto: ${textStylePrompt}.
-    Regras: O texto deve ser renderizado diretamente na imagem. O texto deve ser exatamente o fornecido, sem tradução ou alteração. O texto deve ser altamente legível e integrado ao design.
-    `;
-
-    try {
-        const response = await openai.images.generate({
-            model: 'dall-e-3',
-            prompt: fullPrompt,
-            n: 1,
-            size: sizeMap[aspectRatio] as '1792x1024' | '1024x1792' | '1024x1024',
-            response_format: 'b64_json',
-        });
-
-        if (response.data && response.data.length > 0) {
-            const base64ImageBytes = response.data[0].b64_json;
-            return `data:image/png;base64,${base64ImageBytes}`;
-        } else {
-            throw new Error("Nenhuma imagem foi gerada pelo OpenAI.");
-        }
-    } catch (error) {
-        console.error("Error generating image with OpenAI:", error);
-        throw new Error("Falha ao gerar a thumbnail usando OpenAI. Verifique seu prompt e se a chave de API é válida.");
-    }
+    throw new Error("O provedor OpenAI está temporariamente indisponível devido a um erro de dependência no ambiente de build. Por favor, use o provedor Gemini.");
 };
 
-// DALL-E 3 não suporta composição de texto em imagem existente, então esta função deve ser adaptada.
-// Para o modo 'Usar Imagem Pronta', se a chave for OpenAI, o usuário só poderá usar o editor DOM/CSS.
 const addTextToImageOpenAI = async (
     baseImageSrc: string,
     headline: string,
@@ -254,10 +211,7 @@ const addTextToImageOpenAI = async (
     apiKey: string,
     aspectRatio: AspectRatio,
 ): Promise<string> => {
-    // Se a chave for OpenAI, não podemos usar a API para adicionar texto a uma imagem existente.
-    // O usuário deve usar o editor DOM/CSS (que é o que acontece no modo 'upload').
-    // Se esta função for chamada no modo 'ai' (que não deveria acontecer), lançamos um erro.
-    throw new Error("O provedor OpenAI não suporta a composição de texto em imagens existentes via API. Use o modo 'Usar Imagem Pronta' para edição de texto no cliente.");
+    throw new Error("O provedor OpenAI está temporariamente indisponível.");
 };
 
 
@@ -363,10 +317,7 @@ export const addTextToImage = async (
     if (provider === 'gemini') {
         return addTextToImageGemini(baseImageSrc, headline, subheadline, textStylePrompt, apiKey, aspectRatio);
     } else if (provider === 'openai') {
-        // Se o usuário estiver no modo AI e tentar regenerar a imagem com texto,
-        // e a chave for OpenAI, ele deve ser avisado que a composição de texto
-        // em imagem existente não é suportada pela API.
-        throw new Error("O provedor OpenAI não suporta a composição de texto em imagens existentes via API. Por favor, use o modo 'Gerar com IA' para gerar a imagem e o texto juntos.");
+        return addTextToImageOpenAI(baseImageSrc, headline, subheadline, textStylePrompt, apiKey, aspectRatio);
     } else {
         throw new Error("Provedor de API não suportado para composição de texto.");
     }
