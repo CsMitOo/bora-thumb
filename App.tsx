@@ -512,15 +512,15 @@ const SettingsModal: React.FC<{
                     <IconX />
                 </button>
                 <h2 className="text-2xl font-bold mb-4 text-white">Configurações de API</h2>
-                <p className="text-gray-400 mb-4 text-sm">Insira sua chave de API paga para geração de imagens (ex: Gemini API). Sua chave é salva apenas no seu navegador.</p>
+                <p className="text-gray-400 mb-4 text-sm">Insira sua chave de API paga do **Google Gemini** (ou Google AI Studio). Sua chave é salva apenas no seu navegador.</p>
                 <div className="space-y-4">
                     <div>
-                        <label htmlFor="apiKey" className="block text-sm font-medium text-gray-300 mb-2">Chave de API Paga</label>
+                        <label htmlFor="apiKey" className="block text-sm font-medium text-gray-300 mb-2">Chave de API Paga (Gemini)</label>
                         <input
                             type="password"
                             id="apiKey"
                             className="w-full bg-gray-700 border border-gray-600 rounded-md p-2 text-white focus:ring-2 focus:ring-indigo-500"
-                            placeholder="Cole sua chave de API aqui"
+                            placeholder="Cole sua chave de API Gemini aqui"
                             value={tempApiKey}
                             onChange={(e) => {
                                 setTempApiKey(e.target.value);
