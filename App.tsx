@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useRef, useEffect, forwardRef } from 'react';
-import * as htmlToImage from 'https://esm.sh/html-to-image@1.11.11';
+import { toPng } from 'html-to-image';
 import { AspectRatio } from './types';
 import { generateThumbnail, compositeImageWithLogo, testApiKey, addTextToImage } from './services/geminiService';
 
@@ -425,7 +425,7 @@ const ImageEditor: React.FC = () => {
         await new Promise(r => setTimeout(r, 100));
         if (!previewRef.current) return;
         try {
-            const dataUrl = await htmlToImage.toPng(previewRef.current, { quality: 1.0, pixelRatio: 2 });
+            const dataUrl = await toPng(previewRef.current, { quality: 1.0, pixelRatio: 2 });
             const link = document.createElement('a');
             link.download = 'thumbnail.png';
             link.href = dataUrl;
